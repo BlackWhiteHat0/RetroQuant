@@ -1,0 +1,13 @@
+# 主環境（.venv）：先裝 ../../Requirement/requirements_torch_cpu.txt，再裝這個檔案
+opencv-python-headless
+numpy
+pillow                    # fetch_images.py 畫合成圖
+easyocr                   # CRAFT 文字偵測（只用偵測；權重第一次執行時自動下載，約 80 MB）
+python-doctr              # docTR 文字偵測（PyTorch 版；權重第一次執行時自動下載）
+
+# 裝完如果多出 opencv-python（和專案規定的 headless 版衝突），執行：
+#   pip uninstall -y opencv-python
+#   pip install --force-reinstall --no-deps opencv-python-headless
+
+# PaddleOCR（PP-OCRv5 / v6）不要裝在這裡，用另一個虛擬環境，見 README §6
+# RapidOCR 是選用的，見 README §6
