@@ -100,7 +100,7 @@ def main() -> None:
         n=n, n_sub=n_sub, n_none=n - n_sub, n_warn=n_warn, t_dl=t_dl, t_dx=t_dx,
         kodak_none=kodak_none, kodak_n=len(kodak), legend=legend, cards=cards,
     )
-    (OUT / "gallery.html").write_text(page)
+    (OUT / "gallery.html").write_text(page,encoding="utf-8")
     print(f"寫入 {OUT / 'gallery.html'}（{len(page) / 1e6:.1f} MB）")
 
 

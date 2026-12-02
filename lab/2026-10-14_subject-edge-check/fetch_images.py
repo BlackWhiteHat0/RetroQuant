@@ -77,7 +77,7 @@ def main() -> None:
         sources[name] = {"set": "commons", "voc_class": voc, **meta}
         print(f"{name}: {meta['license']} / {meta['artist'][:40]}")
 
-    (OUT / "SOURCES.json").write_text(json.dumps(sources, ensure_ascii=False, indent=2))
+    (OUT / "SOURCES.json").write_text(json.dumps(sources, ensure_ascii=False, indent=2),encoding="utf-8")
 
 
 if __name__ == "__main__":
