@@ -2,8 +2,8 @@
 
 | 項目 | 內容 |
 |---|---|
-| 狀態 | 合成圖比較完成；真實照片（Commons、自己的照片）待人工檢查 |
-| 結論 | 初步：PP-OCR（v5 mobile / v6 small）最好，F1 0.98、每張約 0.12 秒；EasyOCR 準度接近但慢 10 倍 |
+| 狀態 | 完成（2026-12-16）；自己的課堂照片待補 |
+| 結論 | **採用 PP-OCRv5 mobile**：合成圖 F1 0.98、每張約 0.12 秒，真實照片也幾乎不漏字；EasyOCR 準度接近但慢 10 倍，docTR 中文漏字 |
 | 結果網頁 | 本機：`outputs/gallery.html` |
 
 ---
@@ -87,27 +87,53 @@ Commons 是關鍵字搜尋，結果可能隨時間改變，不適合的圖直接
 5. 傳統方法漏掉海報大標題、彩色招牌上的字、低對比的字，證明用 AI 有明顯差異。
 6. 合成圖比真實照片乾淨很多，分數只能比較方法之間的高低，**還需要看真實照片**。
 
-### 3.3 環境問題
+### 3.3 真實照片（Wikimedia，人工檢查）
+
+| 照片 | PP-OCRv6 | PP-OCRv5 | EasyOCR | docTR | 傳統方法 |
+|---|---|---|---|---|---|
+| `board_01` 黑板公式 | 文字 31.5%、4 框 | 34.0%、4 框 | 18.0%、11 框 | 14.1%、18 框 | 0.4%、5 框 |
+| `menu_01` 中文菜單（小字、密集） | 19.1%、59 框 | 17.9%、110 框 | 17.7%、53 框 | 8.0%、109 框 | 0.4%、7 框 |
+
+1. **PP-OCR 和 EasyOCR 在真實照片上也幾乎不漏字**，和合成圖一致。
+2. **docTR 在中文菜單上明顯漏字**（文字佔比只有其他 AI 的一半），中文是主要情境，淘汰。
+3. **傳統方法在真實照片上幾乎完全失敗**，只適合當對照組。
+4. **PP-OCR 的框偏大**：黑板那張把整行公式框成一個大框，字與字之間的空白黑板也包進去，文字佔比達 1/3。
+   如果 T 直接用「框塗滿」，色票會把顏色浪費在空白處，所以正式模組要在框內再依筆畫加權（見 §4）。
+5. **v5 和 v6 準度、速度都差不多**，差在切框粒度：v6 較常把相鄰欄位合成大框（菜單 59 框），v5 一格一框（110 框）。
+
+### 3.4 環境問題
 
 - **paddlepaddle 3.3.0 在 CPU 上會出錯**（`NotImplementedError: ConvertPirAttribute2RuntimeAttribute not support ...`，oneDNN 的已知問題）。降到 3.2.x 就正常，所以安裝指令要寫 `"paddlepaddle<3.3"`。
 - PaddlePaddle 和 torch 分開兩個虛擬環境。如果正式採用 PP-OCR，要討論主環境怎麼處理（例如改用 ONNX 版本，或把 torch 的部分也換掉）。
 
 ## 4. 結論
 
-在合成圖上，**PP-OCR（v5 mobile 或 v6 small）是最好的選擇**：召回率和 EasyOCR 一樣高、框更準、速度快約 10 倍。v5 和 v6 要再用真實照片分高下。
+**採用 PP-OCRv5 mobile 當文字偵測器。**
 
-正式採用前要確認：
+| 理由 | 說明 |
+|---|---|
+| 準度 | 合成圖召回 0.99、F1 0.98，真實照片（黑板、中文菜單）也幾乎不漏字 |
+| 速度 | 每張約 0.12 秒（CPU），和主體偵測同一個量級；EasyOCR 慢 10 倍，會變成瓶頸 |
+| 框的粒度 | 比 v6 切得細，做權重圖時比較不會浪費顏色在空白處 |
+| 穩定性 | v5 已推出一年多；v6 很新，之後 paddleocr 改版時比較可能出相容問題 |
 
-- 真實照片（板書、投影片、海報）上的表現是否一樣好
-- 環境整合：PaddlePaddle 能不能和專案的 torch 放在同一個環境，或改用 ONNX 版本
+v6 在合成圖上分數相同，正式模組會把模型名稱做成可切換的設定，之後想換只要改一個參數。
+
+正式模組要處理的事：
+
+- **框內依筆畫加權**：框內有筆畫的地方權重高、空白處低，解決框偏大的問題
+- **環境整合**：PaddlePaddle 能不能和 torch 放同一個環境；不行就改用 PP-OCRv5 的 ONNX 版（只需要 onnxruntime）
+- **出錯保護**：OCR 失敗時回傳全 0 的 T，壓縮流程照常進行
+
+這是實驗層級的結論；要正式採用，請在組會確認後寫進 `docs/DECISIONS.md`。
 
 ## 5. 下一步
 
 - [x] 在 Windows 上跑 PP-OCRv5/v6、EasyOCR、docTR，填 §3
-- [ ] 在網頁上檢查 Commons 和自己照片的結果，決定 v5 還是 v6
+- [x] 在網頁上檢查 Commons 的結果，決定 v5 還是 v6 → **v5 mobile**
 - [ ] 決定 PaddlePaddle 怎麼放進主環境（同一環境、ONNX 版、或分開）
 - [ ] 每人放 5～10 張自己的課堂照片（板書、投影片、海報）進 `images/my/` 一起比較
-- [ ] 選定方法後，決定 T 是「框塗滿」還是「框內再依筆畫加權」，以及要不要外擴、模糊
+- [ ] 正式模組：T 採「框內依筆畫加權」，再決定要不要外擴、模糊
 - [ ] 和做色票的隊友確認 γ 怎麼加進 W，以及 T 的格式：(H, W) float32、範圍 0～1
 - [ ] 提供「文字面積比例」給做分類的隊友，當判斷筆記類照片的特徵
 
@@ -134,7 +160,7 @@ deactivate
 cd C:\Users\user\Documents\RetroQuant
 py -3.12 -m venv .venv-paddle
 .venv-paddle\Scripts\Activate.ps1
-pip install "paddlepaddle<3.3" paddleocr   # 3.3.0 在 CPU 上有 bug，見 §3.3
+pip install "paddlepaddle<3.3" paddleocr   # 3.3.0 在 CPU 上有 bug，見 §3.4
 
 cd lab/2026-12-02_text-detection-check
 python run.py --only ppocrv6 --only ppocrv5
@@ -164,5 +190,6 @@ pip install onnxruntime pyclipper shapely pyyaml six tqdm
 |---|---|
 | `fetch_images.py` | 產生合成圖與標準答案、從 Commons 搜尋下載圖片、記錄來源與授權 |
 | `run.py` | 跑各個方法，輸出疊圖、`summary.json`，有標準答案時算分數 |
+| `preview_text_map.py` | 預覽正式模組 `src/retroquant/core/text.py` 的 T：原圖＋框／框塗滿／框內依筆畫加權，三格並排（要在 `.venv-paddle` 跑） |
 | `make_gallery.py` | 整理成單檔網頁，圖片內嵌。**會包含 `images/my/` 的照片，分享前注意** |
 | `outputs/<圖名>/` | `original`、`gt`（合成圖才有）、每個方法一張疊圖 |
