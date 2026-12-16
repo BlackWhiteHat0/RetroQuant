@@ -2,7 +2,7 @@
 
 | 項目 | 內容 |
 |---|---|
-| 狀態 | 完成（2026-12-16）；自己的課堂照片待補 |
+| 狀態 | 完成（2026-12-16）；Windows、Linux 各跑一次，結論一致；自己的課堂照片待補 |
 | 結論 | **採用 PP-OCRv5 mobile**：合成圖 F1 0.98、每張約 0.12 秒，真實照片也幾乎不漏字；EasyOCR 準度接近但慢 10 倍，docTR 中文漏字 |
 | 結果網頁 | 本機：`outputs/gallery.html` |
 
@@ -68,7 +68,7 @@ Commons 是關鍵字搜尋，結果可能隨時間改變，不適合的圖直接
 
 環境：Windows、Python 3.12、只用 CPU。主環境 torch 2.15.0+cpu；Paddle 環境 paddlepaddle 3.2.2。
 
-### 3.1 合成圖（6 張，有標準答案）
+### 3.1 合成圖（6 張，有標準答案）— Windows
 
 | 方法 | 每張時間 | 召回率 | 精確率 | F1 |
 |---|---|---|---|---|
@@ -77,6 +77,25 @@ Commons 是關鍵字搜尋，結果可能隨時間改變，不適合的圖直接
 | EasyOCR（CRAFT） | 1.21 s | 0.99 | 0.91 | 0.95 |
 | docTR（FAST） | 0.33 s | 0.65 | 1.00 | 0.74 |
 | 傳統方法（形態學） | 0.00 s | 0.60 | 1.00 | 0.71 |
+
+### 3.1b 合成圖 — Linux 重現（2026-12-16）
+
+環境：Ubuntu 26.04、Python 3.12.14、只用 CPU（24 執行緒）。主環境 torch 2.15.0+cpu、easyocr 1.7.2、python-doctr 1.2.0、opencv-python-headless 5.1.0；Paddle 環境 paddlepaddle 3.2.2、paddleocr 3.8.0。用 `reproduce_linux.sh` 的步驟跑（§6.2）。
+
+| 方法 | 每張時間 | 召回率 | 精確率 | F1 |
+|---|---|---|---|---|
+| **PP-OCRv6 small** | **0.07 s** | **0.99** | **0.97** | **0.98** |
+| **PP-OCRv5 mobile** | **0.04 s** | **0.99** | **0.98** | **0.98** |
+| EasyOCR（CRAFT） | 1.76 s | 0.98 | 0.92 | 0.95 |
+| docTR（FAST） | 0.40 s | 0.61 | 1.00 | 0.71 |
+| 傳統方法（形態學） | 0.00 s | 0.64 | 1.00 | 0.75 |
+
+和 Windows 比較：
+
+- **排名和結論完全一樣**：PP-OCR 最好，EasyOCR 準度接近但慢很多，docTR 和傳統方法漏字。
+- F1 差距都在 0.04 以內。合成圖用的字型不同（Windows 是微軟正黑體，Linux 是 Noto Sans CJK），所以圖片本身就不完全相同，小差距是正常的。
+- 時間只能在同一台機器內比較。這台機器上 PP-OCR 比 EasyOCR 快 25～40 倍（Windows 上約 10 倍）。
+- RapidOCR 沒有裝（選用），所以被跳過。
 
 ### 3.2 觀察
 
@@ -106,9 +125,18 @@ Commons 是關鍵字搜尋，結果可能隨時間改變，不適合的圖直接
 - **paddlepaddle 3.3.0 在 CPU 上會出錯**（`NotImplementedError: ConvertPirAttribute2RuntimeAttribute not support ...`，oneDNN 的已知問題）。降到 3.2.x 就正常，所以安裝指令要寫 `"paddlepaddle<3.3"`。
 - PaddlePaddle 和 torch 分開兩個虛擬環境。如果正式採用 PP-OCR，要討論主環境怎麼處理（例如改用 ONNX 版本，或把 torch 的部分也換掉）。
 
+Linux 上另外遇到的問題：
+
+- **一定要用 Python 3.12**。Ubuntu 26.04 的系統 Python 是 3.14，PaddlePaddle 3.2.x 沒有對應版本，要另外裝 3.12（§6.2）。
+- **easyocr 會順便裝 `opencv-python`**，和專案規定的 headless 版衝突，裝完要照 `requirements.txt` 的註解換回 headless（腳本會自動處理）。
+- **paddleocr 會裝非 headless 的 `opencv-contrib-python`**，需要系統的 `libGL.so.1`。桌面版 Ubuntu 通常已經有，伺服器版要 `sudo apt install libgl1 libglib2.0-0t64`。
+- **PP-OCR 第一次下載模型很慢**：這次 v6、v5 各花了約 12 分鐘（模型只有幾 MB，慢在連線）。下載完會存在 `~/.paddlex/official_models/`，之後就不用再等。
+- **Wikimedia Commons 的搜尋結果不穩定**：同一個關鍵字，不同時間搜尋到的張數不同。這次 board、whiteboard、slide 三組都是 0 張，只下載到 poster、sign、notes、menu 共 16 張。這只影響「目視檢查」用的照片，不影響合成圖的分數。可以重跑 `fetch_images.py` 補抓（已經下載的會跳過）。
+- 下載到的 poster_01～04 幾乎沒有字，四個 AI 方法都偵測不到東西，之後可以換掉。
+
 ## 4. 結論
 
-**採用 PP-OCRv5 mobile 當文字偵測器。**
+**採用 PP-OCRv5 mobile 當文字偵測器。** Linux 重現的分數和排名相同（§3.1b），在那台機器上 PP-OCR 比 EasyOCR 快 25～40 倍。
 
 | 理由 | 說明 |
 |---|---|
@@ -131,6 +159,7 @@ v6 在合成圖上分數相同，正式模組會把模型名稱做成可切換�
 
 - [x] 在 Windows 上跑 PP-OCRv5/v6、EasyOCR、docTR，填 §3
 - [x] 在網頁上檢查 Commons 的結果，決定 v5 還是 v6 → **v5 mobile**
+- [x] 在 Linux（Ubuntu）上重現，補 §3.1b 與 `reproduce_linux.sh`
 - [ ] 決定 PaddlePaddle 怎麼放進主環境（同一環境、ONNX 版、或分開）
 - [ ] 每人放 5～10 張自己的課堂照片（板書、投影片、海報）進 `images/my/` 一起比較
 - [ ] 正式模組：T 採「框內依筆畫加權」，再決定要不要外擴、模糊
@@ -140,6 +169,9 @@ v6 在合成圖上分數相同，正式模組會把模型名稱做成可切換�
 ## 6. 重現方式
 
 PaddlePaddle 和 torch 放在同一個環境容易衝突，所以分兩個虛擬環境跑，**結果會自動合併**到同一份 `outputs/summary.json`。
+兩個環境要依序跑（先主環境、再 Paddle），不要同時跑，否則會互相蓋掉 `summary.json`。
+
+### 6.1 Windows（PowerShell）
 
 **步驟 1：主環境（.venv）跑 EasyOCR、docTR、傳統方法**
 
@@ -183,11 +215,77 @@ pip install --no-deps rapidocr_onnxruntime
 pip install onnxruntime pyclipper shapely pyyaml six tqdm
 ```
 
+### 6.2 Linux（Ubuntu）
+
+**事前準備（只要做一次）**
+
+| 需要 | 檢查方式 | 安裝方式 |
+|---|---|---|
+| Python 3.12 | `python3.12 --version` | Ubuntu 24.04：`sudo apt install python3.12 python3.12-venv`。Ubuntu 26.04 的系統 Python 是 3.14，要另外裝 3.12（例如 `uv python install 3.12`，或自行編譯），再用 `PYTHON=` 指定路徑 |
+| 中文字型（畫合成圖） | `fc-list :lang=zh` 有輸出 | `sudo apt install fonts-noto-cjk` |
+| libGL（Paddle 環境的 opencv） | `ldconfig -p \| grep libGL.so.1` 有輸出 | `sudo apt install libgl1 libglib2.0-0t64`（24.04 以前是 `libglib2.0-0`） |
+
+沒有中文字型時，合成圖只會畫英文，分數會和 §3 不同。
+
+**方法 A：一鍵重現**
+
+```bash
+cd ~/RetroQuant                                         # repo 根目錄
+bash lab/2026-12-02_text-detection-check/reproduce_linux.sh
+# 選項：--no-commons（不下載 Commons 圖片）、--skip-install（環境已裝好，只重跑）
+# 指定 Python：PYTHON=~/.local/python3.12/bin/python3.12 bash lab/.../reproduce_linux.sh
+```
+
+腳本會依序做完方法 B 的所有步驟，最後告訴你網頁在哪裡。系統套件只會提醒，不會自動 `sudo`。
+
+**方法 B：一步一步跑**
+
+步驟 1：主環境（.venv）跑 EasyOCR、docTR、傳統方法
+
+```bash
+cd ~/RetroQuant
+python3.12 -m venv .venv
+.venv/bin/pip install -r Requirement/requirements_torch_cpu.txt
+.venv/bin/pip install -r lab/2026-12-02_text-detection-check/requirements.txt
+# easyocr 會順便裝 opencv-python，換回專案規定的 headless 版
+.venv/bin/pip uninstall -y opencv-python
+.venv/bin/pip install --force-reinstall --no-deps opencv-python-headless
+
+cd lab/2026-12-02_text-detection-check
+../../.venv/bin/python fetch_images.py      # 沒網路時加 --no-commons
+../../.venv/bin/python run.py --fresh
+```
+
+步驟 2：Paddle 環境（.venv-paddle）跑 PP-OCRv5、v6
+
+```bash
+cd ~/RetroQuant
+python3.12 -m venv .venv-paddle
+.venv-paddle/bin/pip install "paddlepaddle<3.3" paddleocr   # 3.3.0 在 CPU 上有 bug，見 §3.4
+
+cd lab/2026-12-02_text-detection-check
+../../.venv-paddle/bin/python run.py --only ppocrv6 --only ppocrv5
+```
+
+第一次執行會下載模型，可能要 10 分鐘以上（§3.4），畫面停在 `Fetching ... files` 是正常的。
+
+步驟 3：做成網頁
+
+```bash
+../../.venv/bin/python make_gallery.py
+xdg-open outputs/gallery.html
+```
+
+選用的 RapidOCR 安裝方式和 Windows 一樣，把 `pip` 換成 `../../.venv/bin/pip`。
+
+### 6.3 其他
+
 其他用法：`python run.py --only easyocr`（只跑某個方法）、`python run.py --fresh`（不合併舊結果，重新開始）。
 沒安裝的方法會自動跳過，原因寫在 `outputs/summary.json` 的 `skipped`，網頁上也會列出來。
 
 | 檔案 | 內容 |
 |---|---|
+| `reproduce_linux.sh` | Linux 一鍵重現（§6.2 方法 A） |
 | `fetch_images.py` | 產生合成圖與標準答案、從 Commons 搜尋下載圖片、記錄來源與授權 |
 | `run.py` | 跑各個方法，輸出疊圖、`summary.json`，有標準答案時算分數 |
 | `preview_text_map.py` | 預覽正式模組 `src/retroquant/core/text.py` 的 T：原圖＋框／框塗滿／框內依筆畫加權，三格並排（要在 `.venv-paddle` 跑） |
